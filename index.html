@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Обновить расширение</title>
+  <script src="https://st.max.ru/js/max-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #fff;
+      color: #111;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+      text-align: center;
+    }
+    .orb {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #e8e0ff, #b8d4ff 55%, #f0f4ff);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    .orb span { font-size: 48px; line-height: 1; }
+    h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+    p { font-size: 15px; line-height: 1.45; color: #6b7280; margin: 0 0 24px; max-width: 320px; }
+    p.err { color: #b91c1c; }
+    p.ok { color: #047857; }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      background: #2688eb;
+      color: #fff;
+      font-size: 17px;
+      font-weight: 600;
+      padding: 14px 28px;
+      min-width: 220px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .hint { font-size: 13px; margin-top: 16px; max-width: 300px; }
+  </style>
+</head>
+<body>
+  <div class="orb" aria-hidden="true"><span>♻️</span></div>
+  <h1>Обновить расширение</h1>
+  <p id="msg">Перезагрузит MAX Автоответ на компьютере, где открыт Chrome с расширением.</p>
+  <button type="button" id="go">Перезагрузить</button>
+  <p class="hint" id="hint"></p>
+  <script>
+    (function () {
+      const msg = document.getElementById('msg');
+      const hint = document.getElementById('hint');
+      const btn = document.getElementById('go');
+      const START = 'ext_reload';
+
+      function botUsername() {
+        const q = new URLSearchParams(location.search).get('bot');
+        if (q) return String(q).replace(/^@/, '').trim();
+        const sp = window.WebApp?.initDataUnsafe?.start_param || '';
+        const m = /^bot:([A-Za-z0-9_]+)$/i.exec(sp);
+        return m ? m[1] : '';
+      }
+
+      function setErr(text) {
+        msg.className = 'err';
+        msg.textContent = text;
+      }
+      function setOk(text) {
+        msg.className = 'ok';
+        msg.textContent = text;
+      }
+
+      function triggerReload() {
+        const WA = window.WebApp;
+        const bot = botUsername();
+        if (!bot) {
+          setErr('В URL мини-приложения в MAX добавьте ?bot=имя_бота');
+          hint.textContent = 'Пример: https://login.github.io/max-autoreply-webapp/?bot=Autobot';
+          btn.disabled = false;
+          return;
+        }
+        if (!WA || typeof WA.openMaxLink !== 'function') {
+          setErr('Откройте эту страницу из приложения MAX (синяя кнопка в чате с ботом).');
+          btn.disabled = false;
+          return;
+        }
+        btn.disabled = true;
+        try {
+          WA.openMaxLink('https://max.ru/' + encodeURIComponent(bot) + '?start=' + START);
+          setOk('Запрос отправлен. Закройте окно или подождите…');
+          setTimeout(function () {
+            try {
+              if (typeof WA.close === 'function') WA.close();
+            } catch (_) {}
+          }, 600);
+        } catch (e) {
+          setErr('Не удалось отправить запрос. Попробуйте «Ещё» → «Обновить расширение» в чате с ботом.');
+          btn.disabled = false;
+        }
+      }
+
+      function init() {
+        const WA = window.WebApp;
+        if (WA && typeof WA.ready === 'function') {
+          try { WA.ready(); } catch (_) {}
+        }
+        btn.addEventListener('click', triggerReload);
+        const sp = WA?.initDataUnsafe?.start_param || '';
+        const auto = new URLSearchParams(location.search).get('auto') === '1'
+          || sp === START || sp === 'reload';
+        if (auto) setTimeout(triggerReload, 350);
+      }
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+    })();
+  </script>
+</body>
+</html>
