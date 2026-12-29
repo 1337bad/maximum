@@ -180,6 +180,26 @@
     .track.done .fill { background: linear-gradient(90deg, rgba(255,170,90,.4), rgba(255,90,90,.25)); }
     .track.done .knob { background: #ffb36b; color: #1a0d05; }
     .track.done { border-color: rgba(255,170,90,.5); }
+    .track.dragging {
+      transform-origin: left center;
+      transform: scaleX(calc(1 + var(--t, 0) * .025));
+    }
+    .track.dragging .knob {
+      transform: translate(var(--jx, 0px), var(--jy, 0px)) scaleX(calc(1 - var(--t, 0) * .08));
+      box-shadow: 0 4px 14px rgba(0,0,0,.35), 0 0 calc(var(--t, 0) * 22px) hsla(var(--h, 250), 95%, 65%, calc(var(--t, 0) * .9));
+    }
+    .track.snap { animation: snap .32s cubic-bezier(.2,.9,.3,1.4); }
+    .track.snap .knob { animation: knobSnap .32s cubic-bezier(.2,.9,.3,1.5); }
+    @keyframes snap {
+      0% { transform: translateX(7px) scaleX(1.03); }
+      45% { transform: translateX(-3px) scaleX(.99); }
+      100% { transform: none; }
+    }
+    @keyframes knobSnap {
+      0% { transform: scale(.86); }
+      50% { transform: scale(1.18); }
+      100% { transform: none; }
+    }
     body.reboot .stack { animation: collapse .45s cubic-bezier(.6,0,.9,.4) both; pointer-events: none; }
     @keyframes collapse { to { opacity: 0; transform: scale(.6); filter: blur(8px); } }
 
@@ -197,11 +217,16 @@
     .fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .flash {
       position: absolute;
-      inset: 0;
-      background: radial-gradient(circle, rgba(255,230,200,.95), rgba(255,120,70,.5) 40%, transparent 75%);
+      left: 50%;
+      top: 50%;
+      width: 100vmax;
+      height: 100vmax;
+      margin: -50vmax 0 0 -50vmax;
+      border-radius: 50%;
+      background: radial-gradient(circle closest-side, rgba(255,230,200,.95), rgba(255,120,70,.5) 45%, rgba(255,120,70,.12) 78%, rgba(255,120,70,0) 100%);
       animation: flash .7s ease-out both;
     }
-    @keyframes flash { from { opacity: 1; transform: scale(.2); } to { opacity: 0; transform: scale(2.4); } }
+    @keyframes flash { from { opacity: 1; transform: scale(.2); } to { opacity: 0; transform: scale(2.2); } }
     .core {
       position: relative;
       display: flex;
@@ -333,6 +358,9 @@
       let dragging = false;
       let startX = 0;
       let startLeft = PAD;
+      let over = 30;
+      let power = 0;
+      let tension = 0;
 
       function maxLeft() {
         return Math.max(PAD, track.clientWidth - KNOB - PAD);
@@ -376,14 +404,14 @@
       }
       function resetSlide() {
         if (sent) return;
-        track.classList.remove('done', 'dragging');
+        track.classList.remove('done', 'dragging', 'snap');
         slideLabel.textContent = 'Сдвиньте до конца';
         setLeft(PAD, false);
       }
       function markDone() {
-        track.classList.add('done');
+        track.classList.add('done', 'snap');
         track.classList.remove('dragging');
-        setLeft(maxLeft(), false);
+        setLeft(maxLeft(), true);
         slideLabel.textContent = 'Готово';
       }
       function triggerReset() {
@@ -403,7 +431,8 @@
         }
         sent = true;
         markDone();
-        playReboot();
+        latchFeedback();
+        setTimeout(playReboot, 260);
         setTimeout(function () {
           try {
             WA.openMaxLink('https://max.ru/' + encodeURIComponent(bot) + '?start=' + encodeURIComponent(startPayload()));
@@ -421,12 +450,11 @@
             setErr('Не удалось отправить запрос. Сдвиньте кнопку ещё раз.');
             resetSlide();
           }
-        }, 1700);
+        }, 1960);
       }
       let sparkFrame = 0;
       function playReboot() {
         document.body.classList.add('reboot');
-        try { if (navigator.vibrate) navigator.vibrate(30); } catch (_) {}
         if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const canvas = document.getElementById('sparks');
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -467,6 +495,84 @@
         cancelAnimationFrame(sparkFrame);
         document.body.classList.remove('reboot', 'off');
       }
+      // Вибрация: сила растёт плавно вместе с положением кнопки.
+      const canBuzz = typeof navigator.vibrate === 'function';
+      function haptics() {
+        const WA = window.WebApp;
+        const pl = WA && WA.platform;
+        return WA && WA.HapticFeedback && (pl === 'ios' || pl === 'android') ? WA.HapticFeedback : null;
+      }
+      function impact(style) {
+        const H = haptics();
+        if (!H) return;
+        try { Promise.resolve(H.impactOccurred(style)).catch(function () {}); } catch (_) {}
+      }
+      let buzzTimer = 0;
+      let buzzMode = '';
+      const STYLES = ['soft', 'light', 'medium', 'heavy'];
+      function buzzTick() {
+        buzzTimer = 0;
+        if (!dragging) return;
+        const p = Math.min(1, Math.max(0, power));
+        let wait = 60;
+        if (p > .02) {
+          if (buzzMode === 'pwm') {
+            // Чем дальше кнопка, тем дольше импульс внутри короткого периода.
+            const period = 40;
+            const on = Math.max(2, Math.round(2 + Math.pow(p, 1.3) * (period - 2)));
+            try {
+              if (navigator.vibrate(on) === false && haptics()) buzzMode = 'haptic';
+            } catch (_) { buzzMode = haptics() ? 'haptic' : ''; }
+            wait = period;
+          } else if (buzzMode === 'haptic') {
+            const level = p * (STYLES.length - 1);
+            const i = Math.min(STYLES.length - 1, Math.floor(level) + (Math.random() < level % 1 ? 1 : 0));
+            impact(STYLES[i]);
+            wait = 110 - p * 70;
+          }
+        }
+        if (buzzMode) buzzTimer = setTimeout(buzzTick, wait);
+      }
+      function startBuzz() {
+        stopBuzz();
+        const pl = window.WebApp && window.WebApp.platform;
+        buzzMode = pl === 'ios' ? (haptics() ? 'haptic' : '') : (canBuzz ? 'pwm' : (haptics() ? 'haptic' : ''));
+        if (buzzMode) buzzTick();
+      }
+      function stopBuzz() {
+        clearTimeout(buzzTimer);
+        buzzTimer = 0;
+        if (buzzMode === 'pwm') { try { navigator.vibrate(0); } catch (_) {} }
+        buzzMode = '';
+      }
+      function latchFeedback() {
+        if (haptics()) {
+          impact('heavy');
+          setTimeout(function () { impact('rigid'); }, 70);
+        } else if (canBuzz) {
+          try { navigator.vibrate([45, 40, 70]); } catch (_) {}
+        }
+      }
+
+      // Сопротивление: ближе к концу кнопка отстаёт от пальца.
+      let shakeFrame = 0;
+      function shake() {
+        if (!dragging) return;
+        const a = tension * tension * 1.8;
+        track.style.setProperty('--jx', ((Math.random() - .5) * a).toFixed(2) + 'px');
+        track.style.setProperty('--jy', ((Math.random() - .5) * a).toFixed(2) + 'px');
+        shakeFrame = requestAnimationFrame(shake);
+      }
+      function endDrag() {
+        dragging = false;
+        stopBuzz();
+        cancelAnimationFrame(shakeFrame);
+        power = 0;
+        tension = 0;
+        track.style.setProperty('--t', '0');
+        track.classList.remove('dragging');
+        document.body.classList.remove('dragging');
+      }
       function onDown(e) {
         if (sent) return;
         dragging = true;
@@ -474,20 +580,35 @@
         document.body.classList.add('dragging');
         startX = e.clientX;
         startLeft = knob.offsetLeft;
+        const travel = Math.max(1, maxLeft() - PAD);
+        const room = window.innerWidth - 4 - (startX + (maxLeft() - startLeft));
+        over = Math.max(10, Math.min(36, travel * .14, room));
         track.setPointerCapture(e.pointerId);
+        startBuzz();
+        shakeFrame = requestAnimationFrame(shake);
       }
       function onMove(e) {
         if (!dragging || sent) return;
-        setLeft(startLeft + (e.clientX - startX), true);
+        const travel = Math.max(1, maxLeft() - PAD);
+        const f = Math.max(0, startLeft - PAD + (e.clientX - startX));
+        const total = travel + over;
+        if (f >= total) {
+          endDrag();
+          triggerReset();
+          return;
+        }
+        const x = f / travel;
+        const o = over / travel;
+        const k = x - o * Math.pow(x / (1 + o), 3);
+        power = f / total;
+        tension = Math.max(0, (power - .45) / .55);
+        track.style.setProperty('--t', tension.toFixed(3));
+        setLeft(PAD + Math.min(1, k) * travel, true);
       }
       function onUp() {
         if (!dragging || sent) return;
-        dragging = false;
-        track.classList.remove('dragging');
-        document.body.classList.remove('dragging');
-        const pct = Number(track.getAttribute('aria-valuenow') || '0');
-        if (pct >= 92) triggerReset();
-        else resetSlide();
+        endDrag();
+        resetSlide();
       }
       function init() {
         const WA = window.WebApp;
