@@ -62,7 +62,11 @@
       color: rgba(244,247,250,.62);
       transition: color .28s ease;
     }
-    p.warn { margin-top: 8px; font-size: 13px; color: rgba(240,186,120,.78); }
+    p.warn { margin-top: 8px; font-size: 13px; color: #f0ba78; animation: warnPulse 1.8s ease-in-out infinite; }
+    @keyframes warnPulse {
+      0%, 100% { opacity: .45; text-shadow: 0 0 0 rgba(240,186,120,0); }
+      50% { opacity: 1; text-shadow: 0 0 12px rgba(240,186,120,.55); }
+    }
     p.err { color: #f0a0a0; }
     p.ok { color: #8fdcae; }
     .hint { margin-top: 16px; font-size: 12px; color: rgba(244,247,250,.45); overflow-wrap: anywhere; }
@@ -276,7 +280,7 @@
     body.reboot .tint { background: radial-gradient(circle at 50% 44%, #7a1f2a 0%, #2a0a14 45%, #0a0408 100%); }
     body.off .fx { animation: leave .5s ease both; }
     @media (prefers-reduced-motion: reduce) {
-      .stack, body::before { transition: none; animation: none; }
+      .stack, body::before, p.warn { transition: none; animation: none; }
       .fx *, .fx *::before, .fx *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
       .flash, .wave { display: none; }
     }
