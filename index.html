@@ -3,73 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0e16">
   <title>Hard reset</title>
   <script src="https://st.max.ru/js/max-web-app.js"></script>
   <style>
     * { box-sizing: border-box; }
+    html { background: #0b0e16; }
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: #fff;
-      color: #111;
+      min-height: 100dvh;
+      font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: #f4f6f8;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
       text-align: center;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 90% 70% at 12% 8%, #1c2436 0%, transparent 60%),
+        radial-gradient(ellipse 90% 70% at 90% 95%, #171d2c 0%, transparent 60%),
+        #0d111a;
     }
-    .orb {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #e8e0ff, #b8d4ff 55%, #f0f4ff);
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse 78% 62% at 50% 46%, rgba(3,5,10,.92) 0%, rgba(4,6,12,.7) 38%, rgba(5,7,14,.32) 68%, rgba(6,8,14,.08) 100%);
+      animation: pulse 3.2s ease-in-out infinite;
+    }
+    .stack {
+      position: relative;
+      z-index: 1;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      margin-bottom: 20px;
+      width: min(300px, 84vw);
+      animation: enter .56s ease both;
+      transition: opacity .56s ease, transform .56s ease;
     }
-    .orb span { font-size: 48px; line-height: 1; }
-    h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
-    p { font-size: 15px; line-height: 1.45; color: #6b7280; margin: 0 0 14px; max-width: 320px; }
-    p.warn { color: #9a3412; font-weight: 600; }
-    p.err { color: #b91c1c; font-weight: 400; }
-    p.ok { color: #047857; font-weight: 400; }
-    .hint { font-size: 13px; margin-top: 16px; max-width: 300px; color: #6b7280; }
+    body.off .stack { animation: leave .56s ease both; }
+    h1 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.9);
+      text-shadow: 0 2px 18px rgba(0,0,0,.55);
+    }
+    p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.45;
+      color: rgba(244,247,250,.62);
+      transition: color .28s ease;
+    }
+    p.warn { margin-top: 8px; font-size: 13px; color: rgba(240,186,120,.78); }
+    p.err { color: #f0a0a0; }
+    p.ok { color: #8fdcae; }
+    .hint { margin-top: 16px; font-size: 12px; color: rgba(244,247,250,.45); overflow-wrap: anywhere; }
+    .hint:empty { display: none; }
     .track {
       position: relative;
-      width: min(320px, 100%);
-      height: 68px;
-      margin-top: 8px;
-      border-radius: 999px;
-      background: #f4f7fb;
-      border: 2px solid #e6edf6;
+      width: 100%;
+      height: 54px;
+      margin-top: 22px;
+      border-radius: 27px;
+      background: rgba(8,10,16,.46);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 28px rgba(0,0,0,.28);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       overflow: hidden;
       touch-action: none;
       user-select: none;
-      transition: border-color .28s ease, background .28s ease, box-shadow .28s ease;
+      -webkit-user-select: none;
+      cursor: grab;
+      transition: border-color .28s ease;
     }
-    .track.done {
-      border-color: #7ddea0;
-      background: #f3fbf6;
-      box-shadow: 0 0 0 4px rgba(52, 199, 89, .12);
-    }
+    .track.dragging { cursor: grabbing; }
+    .track.done { border-color: rgba(90,210,140,.35); }
     .fill {
       position: absolute;
       left: 0;
       top: 0;
       bottom: 0;
-      width: 68px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #d7e8ff, #b9d7ff);
-      transition: width .28s ease, background .28s ease;
+      width: 52px;
+      border-radius: 27px;
+      background: linear-gradient(90deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+      opacity: 0;
+      transition: width .28s ease, opacity .2s ease;
     }
     .track.dragging .fill,
     .track.dragging .knob { transition: none; }
     .track.done .fill {
       width: 100% !important;
-      background: linear-gradient(90deg, #d9f8e4, #b7efc8);
+      background: linear-gradient(90deg, rgba(90,210,140,.28), rgba(90,210,140,.12));
     }
     .label {
       position: absolute;
@@ -77,10 +110,11 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding-left: 36px;
-      font-size: 15px;
+      padding-left: 22px;
+      font-size: 13px;
       font-weight: 600;
-      color: #5b6b82;
+      letter-spacing: .02em;
+      color: rgba(244,247,250,.8);
       pointer-events: none;
       transition: opacity .2s ease;
     }
@@ -88,60 +122,63 @@
       position: absolute;
       top: 6px;
       left: 6px;
-      width: 52px;
-      height: 52px;
+      width: 40px;
+      height: 40px;
       border-radius: 50%;
-      background: #2f80ed;
-      color: #fff;
+      background: rgba(236,240,246,.9);
+      color: #141820;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 6px 16px rgba(47, 128, 237, .28);
-      transition: left .28s ease, background .28s ease, transform .28s ease, box-shadow .28s ease;
+      box-shadow: 0 4px 14px rgba(0,0,0,.35);
+      transition: left .28s ease, background .28s ease, color .28s ease;
       cursor: grab;
     }
     .knob:active { cursor: grabbing; }
-    .track.done .knob {
-      background: #34c759;
-      box-shadow: 0 6px 16px rgba(52, 199, 89, .28);
-      transform: scale(1.04);
-    }
+    .track.done .knob { background: rgba(72,196,122,.92); color: #fff; }
     .chevrons {
-      font-size: 22px;
+      font-size: 20px;
       font-weight: 700;
       letter-spacing: -3px;
       line-height: 1;
-      transform: translateX(1px);
+      transform: translateX(-1px);
     }
     .check {
       display: none;
-      font-size: 26px;
+      font-size: 20px;
       line-height: 1;
       animation: pop .28s ease;
     }
     .track.done .chevrons { display: none; }
     .track.done .check { display: block; }
     .track.done .label { opacity: 0; visibility: hidden; }
+    @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes leave { to { opacity: 0; transform: translateY(-6px); } }
+    @keyframes pulse { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
     @keyframes pop {
       from { transform: scale(.4); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .stack, body::before { transition: none; animation: none; }
+    }
   </style>
 </head>
 <body>
-  <div class="orb" aria-hidden="true"><span>♻️</span></div>
-  <h1>Hard reset</h1>
-  <p id="msg">Сдвиньте кнопку до конца. Расширение на компьютере перезагрузится.</p>
-  <p class="warn">Если бот что-то выполняет, всё сбросится.</p>
-  <div class="track" id="track" role="slider" aria-label="Сдвиньте до конца для Hard reset" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-    <div class="fill" id="fill"></div>
-    <div class="label" id="slideLabel">Сдвиньте до конца</div>
-    <div class="knob" id="knob">
-      <span class="chevrons" aria-hidden="true">››</span>
-      <span class="check" aria-hidden="true">✓</span>
+  <main class="stack">
+    <h1>Hard reset</h1>
+    <p id="msg">Сдвиньте кнопку до конца. Расширение на компьютере перезагрузится.</p>
+    <p class="warn">Если бот что-то выполняет, всё сбросится.</p>
+    <div class="track" id="track" role="slider" aria-label="Сдвиньте до конца для Hard reset" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="fill" id="fill"></div>
+      <div class="label" id="slideLabel">Сдвиньте до конца</div>
+      <div class="knob" id="knob">
+        <span class="chevrons" aria-hidden="true">››</span>
+        <span class="check" aria-hidden="true">✓</span>
+      </div>
     </div>
-  </div>
-  <p class="hint" id="hint"></p>
+    <p class="hint" id="hint"></p>
+  </main>
   <script>
     (function () {
       const msg = document.getElementById('msg');
@@ -150,8 +187,11 @@
       const fill = document.getElementById('fill');
       const knob = document.getElementById('knob');
       const slideLabel = document.getElementById('slideLabel');
-      const START = 'ext_hard_reset';
-      const KNOB = 52;
+      function startPayload() {
+        const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        return 'ext_hard_reset_' + nonce;
+      }
+      const KNOB = 40;
       const PAD = 6;
       let sent = false;
       let dragging = false;
@@ -169,6 +209,7 @@
         }
         knob.style.left = x + 'px';
         fill.style.width = (x + KNOB + PAD) + 'px';
+        fill.style.opacity = String(Math.min(1, (x - PAD) / 40));
         const pct = Math.round(((x - PAD) / Math.max(1, maxLeft() - PAD)) * 100);
         track.setAttribute('aria-valuenow', String(pct));
         slideLabel.style.opacity = String(Math.max(0, 1 - pct / 70));
@@ -224,13 +265,15 @@
         sent = true;
         markDone();
         try {
-          WA.openMaxLink('https://max.ru/' + encodeURIComponent(bot) + '?start=' + START);
+          WA.openMaxLink('https://max.ru/' + encodeURIComponent(bot) + '?start=' + encodeURIComponent(startPayload()));
           setOk('Запрос отправлен. Если бот что-то выполнял, это сбросится.');
+          setTimeout(function () { document.body.classList.add('off'); }, 450);
           setTimeout(function () {
             try {
               if (typeof WA.close === 'function') WA.close();
             } catch (_) {}
-          }, 700);
+          }, 1000);
+          setTimeout(function () { document.body.classList.remove('off'); }, 2200);
         } catch (e) {
           sent = false;
           setErr('Не удалось отправить запрос. Сдвиньте кнопку ещё раз.');
